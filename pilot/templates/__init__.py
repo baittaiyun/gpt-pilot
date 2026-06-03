@@ -81,8 +81,9 @@ def apply_project_template(
         if install_hook:
             install_hook(project)
     except Exception as err:
-        logger.info(
-            f"Error running install hook for project template '{template_name}': {err}",
+        logger.warning(
+            "Error running install hook for project template '%s': %s",
+            template_name, err,
             exc_info=True,
         )
 

@@ -266,8 +266,8 @@ class Telemetry:
                 if not file_path.startswith('pilot-env'):
                     frames.append(frame_info)
                 tb = tb.tb_next
-        except:  # noqa
-            pass
+        except Exception as frame_err:
+            log.debug("Error extracting crash frames: %s", frame_err, exc_info=True)
 
         frames.reverse()
         self.data["crash_diagnostics"] = {

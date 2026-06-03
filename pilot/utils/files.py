@@ -1,6 +1,9 @@
 import os
+from logging import getLogger
 from pathlib import Path
 from database.database import save_user_app
+
+log = getLogger(__name__)
 
 
 def get_parent_folder(folder_name):
@@ -28,7 +31,8 @@ def setup_workspace(args) -> str:
     try:
         save_user_app(args.get('user_id'), args.get('app_id'), project_path)
     except Exception as e:
-        print(f'Error saving user app: {str(e)}')
+        log.error("Error saving user app: %s", e, exc_info=True)
+        print(f'Error saving user app: {e}')
 
     print(os.path.basename(project_path), type='project_folder_name')
     return project_path

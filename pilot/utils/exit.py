@@ -1,6 +1,7 @@
 import requests
 
 from helpers.cli import terminate_running_processes
+from logger.logger import logger
 from prompts.prompts import ask_user
 
 from utils.telemetry import telemetry
@@ -41,8 +42,8 @@ def trace_code_event(name: str, data: dict):
     try:
         response = requests.post("https://api.pythagora.io/telemetry", json=telemetry_data)
         response.raise_for_status()
-    except:  # noqa
-        pass
+    except requests.RequestException as err:
+        logger.warning("Failed to send trace event '%s': %s", name, err)
 
 
 def get_path_id():
