@@ -32,22 +32,30 @@ def setup_logger():
     return logger
 
 
-sensitive_fields = ['--api-key', 'password']
+sensitive_fields = [
+    '--api-key', 'password',
+    'OPENAI_API_KEY', 'AZURE_API_KEY', 'OPENROUTER_API_KEY', 'ANTHROPIC_API_KEY',
+    'api_key', 'api-key', 'secret', 'token', 'authorization',
+]
+
+
+_sensitive_fields_lower = [f.lower() for f in sensitive_fields]
 
 
 def filter_sensitive_fields(record):
-    # TODO: also remove escape sequences for colors, bold etc
-    if isinstance(record.args, dict):  # check if args is a dictionary
+    if isinstance(record.args, dict):
         args = record.args.copy()
-        for field in sensitive_fields:
-            if field in args:
-                args[field] = '*****'
+        for key in list(args.keys()):
+            if key.lower() in _sensitive_fields_lower:
+                args[key] = '*****'
         record.args = args
 
-    elif isinstance(record.args, tuple):  # check if args is a tuple
+    elif isinstance(record.args, tuple):
         args_list = list(record.args)
-        # Convert the tuple to a list and replace sensitive fields
-        args_list = ['*****' if arg in sensitive_fields else arg for arg in args_list]
+        args_list = [
+            '*****' if isinstance(arg, str) and arg.lower() in _sensitive_fields_lower else arg
+            for arg in args_list
+        ]
         record.args = tuple(args_list)
 
     # Remove ANSI escape sequences - colours & bold

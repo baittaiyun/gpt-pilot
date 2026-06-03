@@ -75,7 +75,7 @@ def get_arguments():
         arguments['email'] = get_email()
 
     if 'password' not in arguments:
-        arguments['password'] = 'password'
+        arguments['password'] = None
 
     if 'step' not in arguments:
         arguments['step'] = None
@@ -110,6 +110,6 @@ def username_to_uuid(username):
     :param username:
     :return:
     """
-    sha1 = hashlib.sha1(username.encode()).hexdigest()
-    uuid_str = "{}-{}-{}-{}-{}".format(sha1[:8], sha1[8:12], sha1[12:16], sha1[16:20], sha1[20:32])
+    hash_hex = hashlib.sha256(username.encode()).hexdigest()
+    uuid_str = "{}-{}-{}-{}-{}".format(hash_hex[:8], hash_hex[8:12], hash_hex[12:16], hash_hex[16:20], hash_hex[20:32])
     return str(uuid.UUID(uuid_str))

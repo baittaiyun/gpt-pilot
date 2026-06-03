@@ -15,9 +15,17 @@ def update_file(path: str, new_content: Union[str, bytes], project=None):
 
     Any intermediate directories will be created if they don't exist.
     If file is text, it will be written using UTF-8 encoding.
+
+    Raises ValueError if the resolved path escapes the project root directory.
     """
-    # TODO: we should know where project root is and ensure no
-    # files are written outside of it.
+    if project is not None and hasattr(project, 'root_path') and project.root_path:
+        resolved = os.path.realpath(path)
+        root = os.path.realpath(project.root_path)
+        if not resolved.startswith(root + os.sep) and resolved != root:
+            raise ValueError(
+                f"Path traversal blocked: {path!r} resolves outside project root {root!r}"
+            )
+
     os.makedirs(os.path.dirname(path), exist_ok=True)
 
     if isinstance(new_content, str):
