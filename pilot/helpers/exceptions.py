@@ -36,7 +36,7 @@ class ApiError(Exception):
         if response and hasattr(response, "text"):
             try:
                 self.response_json = json.loads(response.text)
-            except Exception:  # noqa
+            except (json.JSONDecodeError, TypeError, ValueError):
                 pass
 
         super().__init__(message)

@@ -2,8 +2,11 @@
 import socket
 import json
 import time
+from logging import getLogger
 
 from utils.utils import json_serial
+
+log = getLogger(__name__)
 
 class IPCClient:
     def __init__(self, port):
@@ -14,8 +17,9 @@ class IPCClient:
             client.connect(('localhost', int(port)))
             self.client = client
             print("Connected!")
-        except ConnectionRefusedError:
+        except ConnectionRefusedError as err:
             self.client = None
+            log.error("IPC connection refused on port %s: %s", port, err)
             print("Connection refused, make sure you started the external process")
 
     def handle_request(self, message_content):

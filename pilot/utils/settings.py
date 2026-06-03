@@ -316,7 +316,8 @@ def get_package_version() -> str:
                     and isinstance(node.value, ast.Constant)
                 ):
                     return str(node.value.value)
-    except:  # noqa
+    except Exception as err:
+        log.debug("Error parsing setup.py for version: %s", err, exc_info=True)
         return UNKNOWN
 
 

@@ -2,6 +2,7 @@ from pathlib import Path
 import os
 from typing import Optional, Union
 
+from logger.logger import logger
 from utils.style import color_green
 from utils.ignore import IgnoreMatcher
 
@@ -65,12 +66,12 @@ def get_file_contents(
         # If that fails, we'll treat it as a binary file
         with open(full_path, "rb") as file:
             file_content = file.read()
-    except NotADirectoryError:
-        raise ValueError(f"Path is not a directory: {path}")
-    except FileNotFoundError:
-        raise ValueError(f"File not found: {full_path}")
+    except NotADirectoryError as e:
+        raise ValueError(f"Path is not a directory: {path}") from e
+    except FileNotFoundError as e:
+        raise ValueError(f"File not found: {full_path}") from e
     except Exception as e:
-        raise ValueError(f"Exception in get_file_contents: {e}")
+        raise ValueError(f"Exception in get_file_contents: {e}") from e
 
     file_name = os.path.basename(path)
     relative_path = str(Path(path).parent.relative_to(project_root_path))
@@ -147,9 +148,8 @@ def clear_directory(directory: str, ignore: Optional[list[str]] = None):
 
             try:
                 os.remove(full_path)
-            except:  # noqa
-                # Gracefully handle some weird edge cases instead of crashing
-                pass
+            except OSError as e:
+                logger.debug("Failed to remove file %s: %s", full_path, e)
 
         # Delete empty subdirectories not in ignore list
         for d in dirs:
@@ -157,6 +157,5 @@ def clear_directory(directory: str, ignore: Optional[list[str]] = None):
                 subdir_path = os.path.join(dpath, d)
                 if not os.listdir(subdir_path):
                     os.rmdir(subdir_path)
-            except:  # noqa
-                # Gracefully handle some weird edge cases instead of crashing
-                pass
+            except OSError as e:
+                logger.debug("Failed to remove directory %s: %s", subdir_path, e)

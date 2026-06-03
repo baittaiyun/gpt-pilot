@@ -536,7 +536,7 @@ def stream_gpt_completion(data, req_type, project, model=None):
                         if expecting_json and not received_json:
                             try:
                                 received_json = assert_json_response(buffer, lines_printed > 2)
-                            except:
+                            except Exception:
                                 telemetry.record_llm_request(token_count, time.time() - request_start_time, is_error=True)
                                 raise
                         # or some other condition that denotes a breakpoint

@@ -138,7 +138,7 @@ def terminate_process(pid: int, name=None) -> None:
     except psutil.TimeoutExpired:
         logger.warning("Timeout expired while waiting for process to terminate.")
     except Exception as e:
-        logger.error(f"Error waiting for process termination: {e}")
+        logger.error("Error waiting for process termination (pid=%s): %s", pid, e, exc_info=True)
 
     for command_id in list(running_processes.keys()):
         if running_processes[command_id][1] == pid:

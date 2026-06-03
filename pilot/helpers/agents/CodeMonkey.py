@@ -373,6 +373,7 @@ class CodeMonkey(Agent):
         except Exception as e:
             # This should never happen but if it does, just use the new version from
             # the LLM and hope for the best
+            logger.warning("Error applying diff to %s: %s", file_name, e, exc_info=True)
             print(f"Error applying diff: {e}; hoping all changes are valid")
             trace_code_event(
                 "patch-apply-error",

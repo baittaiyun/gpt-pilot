@@ -83,7 +83,7 @@ class IgnoreMatcher:
 
         try:
             return bool(os.path.getsize(path) > IGNORE_SIZE_THRESHOLD)
-        except:  # noqa
+        except OSError:
             return True
 
     def is_binary(self, path: str) -> bool:
@@ -100,9 +100,9 @@ class IgnoreMatcher:
             return False
 
         try:
-            open(path, "r", encoding="utf-8").read(128*1024)
+            with open(path, "r", encoding="utf-8") as f:
+                f.read(128*1024)
             return False
-        except:  # noqa
-            # If we can't open the file for any reason (eg. PermissionError), it's
-            # best to ignore it anyway
+        except (OSError, UnicodeDecodeError):
+            # If we can't open/read the file (eg. PermissionError, binary), ignore it
             return True

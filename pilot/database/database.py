@@ -363,8 +363,8 @@ def hash_and_save_step(Model, app_id, unique_data_fields, data_fields, message):
 
         record = Model.get_by_id(inserted_id)
         logger.debug(color_yellow(f"{message} with id {record.id}"))
-    except IntegrityError:
-        logger.warn(f"A record with data {unique_data_fields} already exists for {Model.__name__}.")
+    except IntegrityError as e:
+        logger.warning("A record with data %s already exists for %s: %s", unique_data_fields, Model.__name__, e)
         return None
     return record
 
@@ -561,7 +561,8 @@ def database_exists():
         database.connect()
         database.close()
         return True
-    except Exception:
+    except Exception as e:
+        logger.debug("Database connection check failed: %s", e)
         return False
 
 

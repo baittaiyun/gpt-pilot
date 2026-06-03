@@ -977,6 +977,7 @@ class Developer(Agent):
                 # This catches weird errors like people removing or renaming the workspace
                 # folder while we're trying to run system commands. Since these commands don't
                 # care about folders they run in, we don't want to crash just because of that.
+                logger.warning("Error checking system dependency '%s': %s", dependency.get('name', dependency), err, exc_info=True)
                 llm_response = str(err)
 
             if llm_response == 'DONE':
