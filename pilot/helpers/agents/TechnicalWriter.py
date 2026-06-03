@@ -31,17 +31,8 @@ class TechnicalWriter(Agent):
         print(color_green('Creating README.md'))
         convo = AgentConvo(self)
 
-        llm_response = convo.send_message('documentation/create_readme.prompt', {
-            "name": self.project.args['name'],
-            "app_type": self.project.args['app_type'],
-            "app_summary": self.project.project_description,
-            "user_stories": self.project.user_stories,
-            "user_tasks": self.project.user_tasks,
-            "directory_tree": self.project.get_directory_tree(True),
-            "files": self.project.get_all_coded_files(),
-            "previous_features": self.project.previous_features,
-            "current_feature": self.project.current_feature,
-        }, GET_DOCUMENTATION_FILE)
+        llm_response = convo.send_message('documentation/create_readme.prompt',
+            self.get_common_prompt_data(), GET_DOCUMENTATION_FILE)
 
         self.project.save_file(llm_response)
         return convo

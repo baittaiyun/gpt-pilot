@@ -1,4 +1,3 @@
-from utils.utils import step_already_finished
 from helpers.Agent import Agent
 import json
 
@@ -7,8 +6,6 @@ from const.function_calls import ARCHITECTURE
 from const.common import EXAMPLE_PROJECT_ARCHITECTURE
 import platform
 
-from utils.utils import should_execute_step, generate_app_data
-from database.database import save_progress, get_progress_steps
 from logger.logger import logger
 from helpers.AgentConvo import AgentConvo
 from prompts.prompts import ask_user
@@ -33,9 +30,8 @@ class Architect(Agent):
         self.project.current_step = ARCHITECTURE_STEP
 
         # If this app_id already did this step, just get all data from DB and don't ask user again
-        step = get_progress_steps(self.project.args['app_id'], ARCHITECTURE_STEP)
-        if step and not should_execute_step(self.project.args['step'], ARCHITECTURE_STEP):
-            step_already_finished(self.project.args, step)
+        step = self.load_cached_step(ARCHITECTURE_STEP)
+        if step:
             self.project.architecture = None
             self.project.system_dependencies = None
             self.project.package_dependencies = None
@@ -69,14 +65,10 @@ class Architect(Agent):
             llm_response = EXAMPLE_PROJECT_ARCHITECTURE
         else:
             llm_response = self.convo_architecture.send_message('architecture/technologies.prompt',
-                {'name': self.project.args['name'],
-                'app_summary': self.project.project_description,
-                'user_stories': self.project.user_stories,
-                'user_tasks': self.project.user_tasks,
-                "os": platform.system(),
-                'app_type': self.project.args['app_type'],
-                "templates": PROJECT_TEMPLATES,
-                },
+                self.get_common_prompt_data(
+                    os=platform.system(),
+                    templates=PROJECT_TEMPLATES,
+                ),
                 ARCHITECTURE
             )
 
@@ -107,10 +99,9 @@ class Architect(Agent):
 
         logger.info(f"Final architecture: {self.project.architecture}")
 
-        save_progress(self.project.args['app_id'], self.project.current_step, {
+        self.save_step({
             "messages": self.convo_architecture.messages,
             "architecture": llm_response,
-            "app_data": generate_app_data(self.project.args)
         })
 
         return

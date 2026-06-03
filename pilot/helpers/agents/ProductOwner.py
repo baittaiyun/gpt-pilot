@@ -3,8 +3,8 @@ from utils.style import color_green_bold
 from helpers.AgentConvo import AgentConvo
 from helpers.Agent import Agent
 from logger.logger import logger
-from database.database import get_app, save_progress, save_app, get_progress_steps
-from utils.utils import should_execute_step, generate_app_data, step_already_finished, clean_filename
+from database.database import get_app, save_app
+from utils.utils import clean_filename
 from utils.files import setup_workspace
 from prompts.prompts import ask_for_app_type, ask_for_main_app_definition, ask_user
 from const.llm import END_RESPONSE
@@ -30,9 +30,8 @@ class ProductOwner(Agent):
 
         # If this app_id already did this step, just get all data from DB and don't ask user again
         if self.project.app is not None:
-            step = get_progress_steps(self.project.args['app_id'], PROJECT_DESCRIPTION_STEP)
-            if step and not should_execute_step(self.project.args['step'], PROJECT_DESCRIPTION_STEP):
-                step_already_finished(self.project.args, step)
+            step = self.load_cached_step(PROJECT_DESCRIPTION_STEP)
+            if step:
                 self.project.set_root_path(setup_workspace(self.project.args))
                 self.project.project_description = step['summary']
                 self.project.project_description_messages = step['messages']
@@ -88,11 +87,10 @@ class ProductOwner(Agent):
         high_level_messages = []
         high_level_summary = spec_writer.create_spec(self.project.main_prompt)
 
-        save_progress(self.project.args['app_id'], self.project.current_step, {
+        self.save_step({
             "prompt": self.project.main_prompt,
             "messages": high_level_messages,
             "summary": high_level_summary,
-            "app_data": generate_app_data(self.project.args)
         })
 
         self.project.project_description = high_level_summary
@@ -112,9 +110,8 @@ class ProductOwner(Agent):
         self.convo_user_stories = AgentConvo(self)
 
         # If this app_id already did this step, just get all data from DB and don't ask user again
-        step = get_progress_steps(self.project.args['app_id'], USER_STORIES_STEP)
-        if step and not should_execute_step(self.project.args['step'], USER_STORIES_STEP):
-            step_already_finished(self.project.args, step)
+        step = self.load_cached_step(USER_STORIES_STEP)
+        if step:
             self.convo_user_stories.messages = step['messages']
             self.project.user_stories = step['user_stories']
             return
@@ -133,10 +130,9 @@ class ProductOwner(Agent):
 
         logger.info(f"Final user stories: {self.project.user_stories}")
 
-        save_progress(self.project.args['app_id'], self.project.current_step, {
+        self.save_step({
             "messages": self.convo_user_stories.messages,
             "user_stories": self.project.user_stories,
-            "app_data": generate_app_data(self.project.args)
         })
 
         return
@@ -147,9 +143,8 @@ class ProductOwner(Agent):
         self.convo_user_stories.high_level_step = self.project.current_step
 
         # If this app_id already did this step, just get all data from DB and don't ask user again
-        step = get_progress_steps(self.project.args['app_id'], USER_TASKS_STEP)
-        if step and not should_execute_step(self.project.args['step'], USER_TASKS_STEP):
-            step_already_finished(self.project.args, step)
+        step = self.load_cached_step(USER_TASKS_STEP)
+        if step:
             return step['user_tasks']
 
         # USER TASKS
@@ -162,10 +157,9 @@ class ProductOwner(Agent):
 
         logger.info(f"Final user tasks: {self.project.user_tasks}")
 
-        save_progress(self.project.args['app_id'], self.project.current_step, {
+        self.save_step({
             "messages": self.convo_user_stories.messages,
             "user_tasks": self.project.user_tasks,
-            "app_data": generate_app_data(self.project.args)
         })
 
         return self.project.user_tasks
