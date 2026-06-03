@@ -21,12 +21,11 @@ from const.code_execution import MAX_COMMAND_DEBUG_TRIES
 from helpers.exceptions import TooDeepRecursionError
 from helpers.Debugger import Debugger
 from utils.questionary import styled_text
-from utils.utils import step_already_finished
 from helpers.agents.CodeMonkey import CodeMonkey
 from logger.logger import logger
 from helpers.Agent import Agent
 from helpers.AgentConvo import AgentConvo
-from utils.utils import should_execute_step, array_of_objects_to_string, generate_app_data
+from utils.utils import array_of_objects_to_string
 from helpers.cli import run_command_until_success, execute_command_and_check_cli_response
 from const.function_calls import (
     EXECUTE_COMMANDS,
@@ -37,7 +36,7 @@ from const.function_calls import (
     GET_BUG_REPORT_MISSING_DATA,
     LIST_RELEVANT_FILES,
 )
-from database.database import save_progress, edit_development_plan, edit_feature_plan, get_progress_steps, update_app_status
+from database.database import edit_development_plan, edit_feature_plan, update_app_status
 from utils.telemetry import telemetry
 from prompts.prompts import ask_user
 from utils.print import print_task_progress, print_step_progress
@@ -54,6 +53,21 @@ class Developer(Agent):
         self.save_dev_steps = True
         self.debugger = Debugger(self)
         self.relevant_files = None
+
+    def parse_task_instructions(self, convo, instructions):
+        """
+        Extract prefix/postfix from *instructions* and send the
+        ``parse_task.prompt`` to convert them into actionable steps.
+
+        Returns the parsed LLM response (dict with ``tasks`` key).
+        """
+        prefix = " ".join(instructions.split()[:5])
+        postfix = " ".join(instructions.split()[-5:])
+        return convo.send_message('development/parse_task.prompt', {
+            'os': platform.system(),
+            'instructions_prefix': prefix,
+            'instructions_postfix': postfix,
+        }, IMPLEMENT_TASK)
 
     def start_coding(self, task_source):
         for task in self.project.development_plan:
@@ -166,27 +180,16 @@ class Developer(Agent):
         else:
             file_summaries = self.project.get_file_summaries()
             self.relevant_files = self.filter_relevant_files(file_summaries, current_task=development_task)
-            instructions = convo_dev_task.send_message('development/task/breakdown.prompt', {
-                "name": self.project.args['name'],
-                "app_type": self.project.args['app_type'],
-                "app_summary": self.project.project_description,
-                "user_stories": self.project.user_stories,
-                "user_tasks": self.project.user_tasks,
-                "array_of_objects_to_string": array_of_objects_to_string,  # TODO check why is this here
-                "directory_tree": self.project.get_directory_tree(True),
-                "current_task_index": i,
-                "development_tasks": self.project.development_plan,
-                "file_summaries": file_summaries,
-                "files": self.project.get_all_coded_files(relevant_files=self.relevant_files),
-                "architecture": self.project.architecture,
-                "technologies": self.project.system_dependencies + self.project.package_dependencies,
-                "task_type": 'feature' if self.project.finished else 'app',
-                "previous_features": self.project.previous_features,
-                "current_feature": self.project.current_feature,
-            })
+            instructions = convo_dev_task.send_message('development/task/breakdown.prompt',
+                self.get_common_prompt_data(
+                    array_of_objects_to_string=array_of_objects_to_string,  # TODO check why is this here
+                    current_task_index=i,
+                    development_tasks=self.project.development_plan,
+                    file_summaries=file_summaries,
+                    files=self.project.get_all_coded_files(relevant_files=self.relevant_files),
+                    task_type='feature' if self.project.finished else 'app',
+                ))
 
-        instructions_prefix = " ".join(instructions.split()[:5])
-        instructions_postfix = " ".join(instructions.split()[-5:])
         if self.project.dev_steps_to_load and 'parse_task.prompt' in self.project.dev_steps_to_load[0]['prompt_path']:
             response = json.loads(self.project.dev_steps_to_load[0]['llm_response']['text'])
             convo_dev_task.messages = self.project.dev_steps_to_load[0]['messages']
@@ -195,11 +198,7 @@ class Developer(Agent):
             last_parse_task_id = int(self.project.dev_steps_to_load[0]['id'])
             self.project.cleanup_list('dev_steps_to_load', last_parse_task_id + 1)
         else:
-            response = convo_dev_task.send_message('development/parse_task.prompt', {
-                'os': platform.system(),
-                'instructions_prefix': instructions_prefix,
-                'instructions_postfix': instructions_postfix,
-            }, IMPLEMENT_TASK)
+            response = self.parse_task_instructions(convo_dev_task, instructions)
             remove_last_x_messages = 2
             last_parse_task_id = int(self.project.checkpoints['last_development_step']['id']) if self.project.checkpoints['last_development_step'] is not None else None
 
@@ -783,44 +782,28 @@ class Developer(Agent):
 
                 print_task_progress(1, 1, development_task['description'], 'troubleshooting', 'in_progress', len(llm_solutions) + 1)
                 iteration_convo = AgentConvo(self)
-                iteration_description = iteration_convo.send_message('development/iteration.prompt', {
-                    "name": self.project.args['name'],
-                    "app_type": self.project.args['app_type'],
-                    "app_summary": self.project.project_description,
-                    "user_stories": self.project.user_stories,
-                    "user_tasks": self.project.user_tasks,
-                    "architecture": self.project.architecture,
-                    "technologies": self.project.system_dependencies + self.project.package_dependencies,
-                    "array_of_objects_to_string": array_of_objects_to_string,  # TODO check why is this here
-                    "directory_tree": self.project.get_directory_tree(True),
-                    "current_task": development_task,
-                    "development_tasks": self.project.development_plan,
-                    "files": self.project.get_all_coded_files(relevant_files=self.relevant_files),
-                    "file_summaries": self.project.get_file_summaries(),
-                    "user_feedback": user_feedback,
-                    "user_feedback_qa": user_feedback_qa,
-                    "previous_solutions": llm_solutions,
-                    "next_solution_to_try": next_solution_to_try,
-                    "alternative_solutions_to_current_issue": alternative_solutions_to_current_issue,
-                    "tried_alternative_solutions_to_current_issue": tried_alternative_solutions_to_current_issue,
-                    "iteration_count": iteration_count,
-                    "previous_features": self.project.previous_features,
-                    "current_feature": self.project.current_feature,
-                })
+                iteration_description = iteration_convo.send_message('development/iteration.prompt',
+                    self.get_common_prompt_data(
+                        array_of_objects_to_string=array_of_objects_to_string,  # TODO check why is this here
+                        current_task=development_task,
+                        development_tasks=self.project.development_plan,
+                        files=self.project.get_all_coded_files(relevant_files=self.relevant_files),
+                        file_summaries=self.project.get_file_summaries(),
+                        user_feedback=user_feedback,
+                        user_feedback_qa=user_feedback_qa,
+                        previous_solutions=llm_solutions,
+                        next_solution_to_try=next_solution_to_try,
+                        alternative_solutions_to_current_issue=alternative_solutions_to_current_issue,
+                        tried_alternative_solutions_to_current_issue=tried_alternative_solutions_to_current_issue,
+                        iteration_count=iteration_count,
+                    ))
 
                 llm_solutions.append({
                     "user_feedback": user_feedback,
                     "llm_proposal": iteration_description
                 })
 
-                instructions_prefix = " ".join(iteration_description.split()[:5])
-                instructions_postfix = " ".join(iteration_description.split()[-5:])
-
-                llm_response = iteration_convo.send_message('development/parse_task.prompt', {
-                    'os': platform.system(),
-                    'instructions_prefix': instructions_prefix,
-                    'instructions_postfix': instructions_postfix,
-                }, IMPLEMENT_TASK)
+                llm_response = self.parse_task_instructions(iteration_convo, iteration_description)
                 iteration_convo.remove_last_x_messages(2)
 
                 self.files_at_start_of_task = self.project.get_all_coded_files()
@@ -907,34 +890,26 @@ class Developer(Agent):
                    modified_file in self.modified_files)
         ]
         # TODO instead of sending files before and after maybe add nice way to show diff for multiple files
-        review = review_convo.send_message('development/review_task.prompt', {
-            "name": self.project.args['name'],
-            "app_summary": self.project.project_description,
-            "tasks": self.project.development_plan,
-            "current_task": self.project.current_task.data.get('task_description'),
-            "files": files,
-            "file_summaries": self.project.get_file_summaries(),
-            "all_feedbacks": [solution["user_feedback"].replace("```", "") for solution in llm_solutions],
-            "modified_files": self.modified_files,
-            "files_at_start_of_task": files_at_start_of_task,
-            "previous_features": self.project.previous_features,
-            "current_feature": self.project.current_feature,
-        })
+        review = review_convo.send_message('development/review_task.prompt',
+            self.get_common_prompt_data(
+                tasks=self.project.development_plan,
+                current_task=self.project.current_task.data.get('task_description'),
+                files=files,
+                file_summaries=self.project.get_file_summaries(),
+                all_feedbacks=[solution["user_feedback"].replace("```", "") for solution in llm_solutions],
+                modified_files=self.modified_files,
+                files_at_start_of_task=files_at_start_of_task,
+            ))
 
-        instructions_prefix = " ".join(review.split()[:5])
-        instructions_postfix = " ".join(review.split()[-5:])
+        review_postfix = " ".join(review.split()[-5:])
 
-        if 'DONE' in instructions_postfix:
+        if 'DONE' in review_postfix:
             return {
                 'success': True,
                 'implementation_needed': False,
             }
 
-        llm_response = review_convo.send_message('development/parse_task.prompt', {
-            'os': platform.system(),
-            'instructions_prefix': instructions_prefix,
-            'instructions_postfix': instructions_postfix,
-        }, IMPLEMENT_TASK)
+        llm_response = self.parse_task_instructions(review_convo, review)
 
         task_steps = llm_response['tasks']
         result = self.execute_task(review_convo, task_steps, task_source='review')
@@ -956,9 +931,8 @@ class Developer(Agent):
         self.convo_os_specific_tech = AgentConvo(self)
 
         # If this app_id already did this step, just get all data from DB and don't ask user again
-        step = get_progress_steps(self.project.args['app_id'], ENVIRONMENT_SETUP_STEP)
-        if step and not should_execute_step(self.project.args['step'], ENVIRONMENT_SETUP_STEP):
-            step_already_finished(self.project.args, step)
+        step = self.load_cached_step(ENVIRONMENT_SETUP_STEP)
+        if step:
             return
 
         print(color_green_bold("Setting up the environment...\n"))
@@ -995,10 +969,9 @@ class Developer(Agent):
                     require_some_input=False,
                 )
 
-        save_progress(self.project.args['app_id'], self.project.current_step, {
+        self.save_step({
             "os_specific_technologies": self.project.system_dependencies,
             "newly_installed_technologies": [],
-            "app_data": generate_app_data(self.project.args)
         })
 
         # ENVIRONMENT SETUP END
@@ -1079,22 +1052,14 @@ class Developer(Agent):
 
     def get_alternative_solutions(self, development_task, user_feedback, previous_solutions, tried_alternative_solutions_to_current_issue):
         convo = AgentConvo(self)
-        response = convo.send_message('development/get_alternative_solutions.prompt', {
-            "name": self.project.args['name'],
-            "app_type": self.project.args['app_type'],
-            "app_summary": self.project.project_description,
-            "architecture": self.project.architecture,
-            "technologies": self.project.system_dependencies + self.project.package_dependencies,
-            "directory_tree": self.project.get_directory_tree(True),
-            "current_task": development_task,
-            "development_tasks": self.project.development_plan,
-            "files": self.project.get_all_coded_files(),
-            "user_input": user_feedback,
-            "previous_solutions": previous_solutions,
-            "tried_alternative_solutions_to_current_issue": tried_alternative_solutions_to_current_issue,
-            "previous_features": self.project.previous_features,
-            "current_feature": self.project.current_feature,
-        }, ALTERNATIVE_SOLUTIONS)
+        response = convo.send_message('development/get_alternative_solutions.prompt',
+            self.get_common_prompt_data(
+                current_task=development_task,
+                development_tasks=self.project.development_plan,
+                user_input=user_feedback,
+                previous_solutions=previous_solutions,
+                tried_alternative_solutions_to_current_issue=tried_alternative_solutions_to_current_issue,
+            ), ALTERNATIVE_SOLUTIONS)
 
         next_solution_to_try_index = self.ask_user_for_next_solution(response['alternative_solutions'])
         if isinstance(next_solution_to_try_index, str) and next_solution_to_try_index == NONE_OF_THESE:
@@ -1145,20 +1110,13 @@ class Developer(Agent):
             return None
 
         convo = AgentConvo(self)
-        response = convo.send_message('development/filter_files.prompt', {
-            "name": self.project.args['name'],
-            "app_type": self.project.args['app_type'],
-            "app_summary": self.project.project_description,
-            "architecture": self.project.architecture,
-            "technologies": self.project.system_dependencies + self.project.package_dependencies,
-            "directory_tree": self.project.get_directory_tree(True),
-            "current_task": current_task,
-            "development_tasks": self.project.development_plan,
-            "user_input": user_input,
-            "previous_features": self.project.previous_features,
-            "current_feature": self.project.current_feature,
-            "file_summaries": file_summaries,
-        }, LIST_RELEVANT_FILES)
+        response = convo.send_message('development/filter_files.prompt',
+            self.get_common_prompt_data(
+                current_task=current_task,
+                development_tasks=self.project.development_plan,
+                user_input=user_input,
+                file_summaries=file_summaries,
+            ), LIST_RELEVANT_FILES)
 
         relevant_files = set()
         for file in response['relevant_files']:
