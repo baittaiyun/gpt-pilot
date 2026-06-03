@@ -467,10 +467,10 @@ def stream_gpt_completion(data, req_type, project, model=None):
         key = os.getenv("OPENAI_API_KEY")
         endpoint = os.getenv("OPENAI_ENDPOINT")
         if key:
-            msg += f"\n\n(using key ending in ...{key[-4:]}):"
+            msg += "\n\n(API key is configured but expired or invalid)"
         if endpoint:
-            msg += f"\n(using endpoint: {endpoint}):"
-        msg += f"\n\nError details: {response.text}"
+            msg += f"\n(using endpoint: {endpoint})"
+        msg += "\n\nPlease check your API key configuration."
         raise ApiError(msg, response=response)
 
     if response.status_code != 200:
